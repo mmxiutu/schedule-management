@@ -31,6 +31,16 @@ def config_dir() -> Path:
     return Path.home() / ".config" / APP_DIR_NAME_UNIX
 
 
+def data_dir() -> Path:
+    if sys.platform.startswith("win"):
+        root = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(root) / APP_DIR_NAME_WIN
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        return Path(xdg) / APP_DIR_NAME_UNIX
+    return Path.home() / ".local" / "share" / APP_DIR_NAME_UNIX
+
+
 def connection_path() -> Path:
     return config_dir() / "connection.json"
 

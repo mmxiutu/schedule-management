@@ -15,6 +15,7 @@ dependencies = [
     "cryptography>=42.0",
     "pillow>=10.0",
     "pystray>=0.19",
+    "zhdate>=0.1",
 ]
 
 [project.optional-dependencies]
@@ -22,12 +23,13 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 schedule-assistant = "schedule_assistant.main:main"
+schedule-calendar = "schedule_assistant.calendar.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-schedule_assistant = ["assets/fonts/*.ttf", "assets/images/*.png", "assets/linux_tray_host.py"]
+schedule_assistant = ["assets/fonts/*.ttf", "assets/images/*.png", "assets/linux_tray_host.py", "web/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

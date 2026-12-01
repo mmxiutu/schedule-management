@@ -1,0 +1,1 @@
+"""Desk calendar HTTP service."""

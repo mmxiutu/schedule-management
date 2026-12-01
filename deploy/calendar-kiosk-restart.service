@@ -1,0 +1,6 @@
+[Unit]
+Description=凌晨重启台历浏览器
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user restart calendar-kiosk.service
