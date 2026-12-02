@@ -1,14 +1,74 @@
 from __future__ import annotations
 
+import threading
+import time as time_mod
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from schedule_assistant.domain.ntp import query_first
+
 TZ = ZoneInfo("Asia/Shanghai")
 WEEKDAYS_CN = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+SYNC_EVERY = 30 * 60
+
+_guard = threading.Lock()
+_offset = 0.0
+_synced = False
+_last_success = 0.0
+_last_attempt = 0.0
+
+
+def is_synced() -> bool:
+    with _guard:
+        return _synced
+
+
+def set_offset(offset: float) -> None:
+    global _offset, _synced, _last_success
+    with _guard:
+        _offset = float(offset)
+        _synced = True
+        _last_success = time_mod.monotonic()
+
+
+def clear_sync() -> None:
+    global _offset, _synced, _last_success, _last_attempt
+    with _guard:
+        _offset = 0.0
+        _synced = False
+        _last_success = 0.0
+        _last_attempt = 0.0
 
 
 def now() -> datetime:
-    return datetime.now(TZ)
+    with _guard:
+        offset = _offset if _synced else 0.0
+    return datetime.fromtimestamp(time_mod.time() + offset, TZ)
+
+
+def sync() -> bool:
+    global _last_attempt
+    with _guard:
+        _last_attempt = time_mod.monotonic()
+    try:
+        offset = query_first()
+    except OSError:
+        return False
+    set_offset(offset)
+    return True
+
+
+def sync_if_due() -> bool:
+    with _guard:
+        synced = _synced
+        last_success = _last_success
+        last_attempt = _last_attempt
+    mono = time_mod.monotonic()
+    if synced and mono - last_success < SYNC_EVERY:
+        return True
+    if not synced and last_attempt and mono - last_attempt < 20:
+        return False
+    return sync()
 
 
 def today() -> date:

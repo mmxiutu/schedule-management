@@ -10,6 +10,9 @@ build/
 .ruff_cache/
 connection.json
 qweather.json
+grok.json
+ingest.json
+pushover.json
 build/
 dist/
 *.spec

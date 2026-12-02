@@ -1,3 +1,6 @@
 {
-  "creditThreshold": null
+  "cookie": "",
+  "proxyScheme": "http",
+  "proxyHost": "",
+  "proxyPort": 0
 }

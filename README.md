@@ -1,86 +1,82 @@
-# 日程管理助手
+# 台历
 
-面向个人日常时间管理的轻量桌面应用（记录 / 提醒 / 推进 / 沉淀）。  
-同一套源码运行于 **Windows 10/11** 与 **树莓派 4B 桌面**。界面使用标准库 **tkinter**（冷启动快、打包体积小），数据保存在 CouchDB。
+浏览器里的日历、周历和月历。日历是平时停留的画面：时钟、公历、农历、节假日、室外天气、Grok 用量、当天的日程和待办。有钟点的未完成任务算日程，没有钟点但落在当天的算待办。点一条即可标成完成。几分钟没有操作会回到日历。
 
-数据库地址、库名、账号密码，以及和风天气凭据，都只放本机配置（不要写进源码或提交 Git）。复制仓库根目录的示例文件并填入真实值：
+时钟用国家授时中心的时间，按北京时间显示到秒。还没对上时，时钟写「时间校准中」，提醒先不发。
 
-- `connection.example.json` → `connection.json`（`url` / `user` / `password` / `db`）
-- `qweather.example.json` → `qweather.json`（API Host 与 JWT）
+用量显示三项：本周已用百分比、下次重置日、本月额外用量。读数来自登录后的用量接口，大约每 30 分钟更新一次。没配 Cookie 或请求失败时，这三项显示「未知」；曾经成功过就继续显示上一次的读数。
 
-保存位置：
+## 使用前配置
+
+下面这些文件都不要提交 Git。仓库里只有 `*.example.json`。复制到配置目录后，去掉 `.example`，再填真实值。
 
 - Windows：`%APPDATA%\ScheduleAssistant\`
 - Linux / 树莓派：`~/.config/schedule-assistant/`
 
-未配置 CouchDB 时可在应用顶部「设置」里填写并测试连接。未配置和风天气时，待机页显示「天气暂不可用」。
+资源管理器地址栏可以直接粘贴 `%APPDATA%\ScheduleAssistant`。目录不存在就先建一个。
 
-## Windows 运行
+### CouchDB
 
-需要 Python 3.11+（自带 tkinter）。
+`connection.example.json` → `connection.json`
 
-```powershell
-cd d:\Workspace\raspberry
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-schedule-assistant
+| 字段 | 含义 |
+| --- | --- |
+| `url` | 数据库地址，以 `/` 结尾 |
+| `user` | 用户名 |
+| `password` | 密码 |
+| `db` | 库名，不存在时台历会创建 |
+
+没配或连不上时，页面仍能打开，顶部提示数据库未连接。
+
+### 和风天气
+
+`qweather.example.json` → `qweather.json`。用控制台里的 JWT 凭据，不是把 Key 当成 Bearer。
+
+| 字段 | 含义 |
+| --- | --- |
+| `host` | API Host，例如 `abc123.re.qweatherapi.com`，不要写 `https://` |
+| `kid` | JWT 凭据 ID |
+| `iss` | 开发者 ID |
+| `sub` | 项目 ID |
+| `private_key` | Ed25519 私钥全文，保留 `BEGIN` / `END` 两行。JSON 里的换行写成 `\n` |
+
+可选 `lat`、`lon`，不写就用上海 `31.23, 121.47`。缺配置或请求失败时，日历显示「天气暂不可用」。
+
+### Grok 用量
+
+`grok.example.json` → `grok.json`。代理和 Cookie 只用于这一次用量请求，天气和 CouchDB 不走代理。
+
+```json
+{
+  "cookie": "从浏览器复制的 Cookie 全文",
+  "proxyScheme": "http",
+  "proxyHost": "127.0.0.1",
+  "proxyPort": 7890
+}
 ```
 
-或：
+| 字段 | 含义 |
+| --- | --- |
+| `cookie` | 用量请求的 Cookie 头全文。见下面的复制方法 |
+| `proxyScheme` | `http` 或 `socks5`。别的值会忽略，改成直连 |
+| `proxyHost` | 代理地址。留空则直连 |
+| `proxyPort` | 代理端口。`proxyHost` 为空或端口不是正整数时直连 |
 
-```powershell
-python -m schedule_assistant.main
-```
+Cookie 复制方法：
 
-打包成可双击运行的程序：双击 `build_win_gui.bat`，生成 `dist\ScheduleAssistant\ScheduleAssistant.exe`。
+1. 浏览器登录后打开 `https://grok.com/dashboard/usage`。
+2. 在开发者工具的网络面板里找到 `usage-status?scope=user`。
+3. 复制该请求的 Cookie 请求头，只粘贴冒号后面的内容，不要带 `Cookie:` 这几个字。
+4. 整段放进 `cookie`。里面的引号要按 JSON 转义。
 
-## 树莓派 4B（Raspberry Pi OS 桌面）
+`cf_clearance` 过期很快，会话本身也会过期。用量又变成「未知」时，按上面的步骤重新复制 Cookie。
 
-32-bit / 64-bit 均可（不再依赖 PySide6）。
+### 重要日期与 Pushover
 
-**方式 A：直接跑 Python（开发、日常推荐）**
+这两项不配也能看台历。
 
-```bash
-sudo apt update
-sudo apt install -y python3-venv python3-pip python3-tk python3-pil python3-pil.imagetk fonts-noto-cjk
-cd ~/raspberry
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-schedule-assistant
-```
-
-**方式 B：打成可执行文件（类似 Windows 绿色版）**
-
-必须在树莓派本机打包，不能用 Windows 编出来的 exe。系统还需 tk/PIL：
-
-```bash
-sudo apt install -y python3-venv python3-pip python3-tk python3-pil python3-pil.imagetk
-chmod +x build_linux.sh
-./build_linux.sh
-./dist/ScheduleAssistant/ScheduleAssistant
-```
-
-打包后目录里有 `ScheduleAssistant` 二进制，以及 `日程管理助手.desktop`。把 `.desktop` 拷到桌面后，首次可能要右键「允许启动」才能双击。
-
-无系统托盘时，到期提醒会尝试弹出通知；失败则显示主窗口。
-
-## 台历
-
-台历是另一条命令，桌面窗口 `schedule-assistant` 保持不变。页面有日历、周历、月历。日历是平时停留的画面：时钟、公历、农历、节假日、室外天气、Grok 额度、当天的日程和待办。有钟点的未完成任务算日程，没有钟点但落在当天的算待办。点一条即可标成完成。几分钟没有操作会回到日历。
-
-```bash
-schedule-calendar
-```
-
-浏览器打开 `http://127.0.0.1:8787`。没有 CouchDB、和风或 Pushover 时也能打开：缺的位置显示「未知」或「天气暂不可用」。
-
-配置仍在原来的目录（Windows：`%APPDATA%\ScheduleAssistant\`，Linux / 树莓派：`~/.config/schedule-assistant/`）。把示例抄过去再填真实值：
-
-- `ingest.example.json` → `ingest.json`：重要日期的令牌
-- `pushover.example.json` → `pushover.json`：用户、应用令牌、早晨摘要的小时
-- `grok.example.json` → `grok.json`：预付余额低于这个数时推一条。额度读数还没有稳定的官方接口，画面上三项先显示「未知」
+- `ingest.example.json` → `ingest.json`：`token` 是写入重要日期的令牌。
+- `pushover.example.json` → `pushover.json`：`user`、`token`，以及早晨摘要的 `morningHour`（0–23，默认 8）。
 
 重要日期发到 `POST /ingest/dates`，请求头 `Authorization: Bearer <令牌>`，正文一行：
 
@@ -90,11 +86,39 @@ schedule-calendar
 取消 2026-12-25 圣诞
 ```
 
-同一天、同一个标题再发一次就是修改。写下之后，如果配置了 Pushover，会回一条「已记下」。Pushover 还会在每天设定的小时发早晨摘要，并在有钟点的日程开始前约 15 分钟提醒一次。没配 Pushover 时这些都安静跳过。
+同一天、同一个标题再发一次就是修改。写下之后，如果配置了 Pushover，会回一条「已记下」。Pushover 还会在每天设定的小时发早晨摘要，并在有钟点的日程开始前约 15 分钟提醒一次。
 
-天气、额度和推送去重写在本机数据目录（Linux：`~/.local/share/schedule-assistant/`），不进仓库。
+天气、用量和推送去重写在本机数据目录（Windows：`%LOCALAPPDATA%\ScheduleAssistant\`，Linux：`~/.local/share/schedule-assistant/`），不进仓库。
 
-### 树莓派上长期开着
+## Windows 运行
+
+需要 Python 3.11+。
+
+```powershell
+cd d:\Workspace\raspberry
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+schedule-calendar
+```
+
+浏览器打开 `http://127.0.0.1:8787`。停掉时在这个窗口按 Ctrl+C。
+
+## Linux / 树莓派运行
+
+```bash
+sudo apt update
+sudo apt install -y python3-venv python3-pip fonts-noto-cjk
+cd ~/raspberry
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+schedule-calendar
+```
+
+浏览器打开 `http://127.0.0.1:8787`。
+
+### 长期开着
 
 服务用系统级 systemd，全屏浏览器用登录后的用户级 systemd。先把 `deploy/schedule-calendar.service` 里的 `YOUR_USER` 和仓库路径改成你的，再：
 
@@ -117,9 +141,3 @@ systemctl --user enable --now calendar-kiosk.service calendar-kiosk-restart.time
 ```bash
 pytest
 ```
-
-## 界面约定
-
-顶部仅四钮：新建任务、周期任务、设置、待机。  
-左侧仅四视图：月历、今日、看板、记事本。  
-看板任务：双击编辑，右键可改状态。

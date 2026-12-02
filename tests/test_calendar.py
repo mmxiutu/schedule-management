@@ -9,7 +9,7 @@ from schedule_assistant.calendar.dates import apply_date_line, parse_date_line
 from schedule_assistant.calendar.server import CalendarServer
 from schedule_assistant.calendar.service import CalendarService
 from schedule_assistant.db.models import TYPE_IMPORTANT, TYPE_TASK
-from schedule_assistant.domain.clock import TZ, iso_dt
+from schedule_assistant.domain.clock import TZ, clear_sync
 from schedule_assistant.domain.lunar import lunar_label
 
 AT = datetime(2026, 12, 1, 8, 5, tzinfo=TZ)
@@ -67,7 +67,7 @@ def service(tmp_path, client=None, **kwargs):
         config_directory=config,
         data_directory=data,
         weather_fetch=kwargs.pop("weather_fetch", lambda: {"text": "上海  晴  12°C"}),
-        quota_fetch=kwargs.pop("quota_fetch", lambda: {"used": None, "reset": None, "credit": None}),
+        quota_fetch=kwargs.pop("quota_fetch", lambda: {"used": None, "reset": None, "extra": None}),
         pushover_send=kwargs.pop("pushover_send", lambda *args: True),
     )
 
@@ -93,7 +93,7 @@ def test_board_splits_schedule_and_month_pin():
     assert payload["day"]["schedule"] == [{"id": "a", "title": "开会", "time": "09:30"}]
     assert payload["day"]["todos"] == [{"id": "b", "title": "买菜", "time": None}]
     assert payload["day"]["overdue"]["count"] == 1
-    assert payload["day"]["quota"] == {"used": "未知", "reset": "未知", "credit": "未知"}
+    assert payload["day"]["quota"] == {"used": "未知", "reset": "未知", "extra": "未知"}
     cell = next(item for item in payload["month"]["cells"] if item["date"] == "2026-12-25")
     assert cell["pins"] == ["圣诞"]
     assert "开会" not in cell["pins"]
@@ -168,17 +168,26 @@ def test_pushover_dedupe(tmp_path):
     (tmp_path / "config" / "pushover.json").write_text(
         json.dumps({"user": "u", "token": "t", "morningHour": 8}), encoding="utf-8"
     )
-    (tmp_path / "config" / "grok.json").write_text(json.dumps({"creditThreshold": 5}), encoding="utf-8")
     app.tick(AT)
     app.tick(AT)
     titles = [item[2] for item in sent]
     assert titles.count("早安") == 1
     assert titles.count("即将开始") == 1
-    app.state.set("quota", {"credit": 4, "reset": "2026-12-08", "at": iso_dt(AT)})
-    app.state.set("lastCredit", 10)
-    app.tick(AT)
-    app.tick(AT)
-    assert [item[2] for item in sent].count("额度") == 1
+
+
+def test_unsynced_hides_now_and_skips_push(tmp_path):
+    clear_sync()
+    sent = []
+    app = service(tmp_path, pushover_send=lambda *args: sent.append(args) or True)
+    (tmp_path / "config" / "pushover.json").write_text(
+        json.dumps({"user": "u", "token": "t", "morningHour": 8}), encoding="utf-8"
+    )
+    app.tick()
+    assert sent == []
+    payload = app.board()
+    assert payload["timeSynced"] is False
+    assert payload["now"] is None
+    assert payload["day"]["quota"]["used"] == "未知"
 
 
 def test_http_board_and_rejected_ingest(tmp_path):

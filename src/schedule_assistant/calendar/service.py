@@ -7,16 +7,15 @@ from pathlib import Path
 
 from schedule_assistant.app_paths import config_dir, data_dir
 from schedule_assistant.calendar.board import build_board, has_clock
-from schedule_assistant.calendar.config import credit_threshold, ingest_token, pushover_settings
+from schedule_assistant.calendar.config import ingest_token, pushover_settings
 from schedule_assistant.calendar.dates import apply_date_line, parse_date_line
 from schedule_assistant.calendar.pushover import send_pushover
-from schedule_assistant.calendar.quota import fetch_quota
+from schedule_assistant.calendar.quota import fetch_quota, quota_view
 from schedule_assistant.calendar.state import StateStore
 from schedule_assistant.db.client import CouchError
 from schedule_assistant.db.models import STATUS_DONE, TYPE_TASK
 from schedule_assistant.db.repo import save_task
-from schedule_assistant.domain.clock import TZ, iso_dt, now, parse_dt
-from schedule_assistant.domain.time_filters import monday_of
+from schedule_assistant.domain.clock import TZ, is_synced, iso_dt, now, parse_dt, sync_if_due
 from schedule_assistant.services.weather import fetch_weather_report
 from schedule_assistant.workspace import Workspace
 
@@ -60,7 +59,16 @@ class CalendarService:
         except (CouchError, OSError) as exc:
             ws.last_error = str(exc)
 
+    def _moment(self, at: datetime | None) -> datetime:
+        if at is not None:
+            return at
+        if not is_synced():
+            raise CalendarError("时间尚未校准", 503)
+        return now()
+
     def board(self, at: datetime | None = None) -> dict:
+        if at is None and not is_synced():
+            return self._unsynced_board()
         at = at or now()
         self.refresh()
         weather = self._weather_text()
@@ -68,12 +76,14 @@ class CalendarService:
         connected = not self.workspace.last_error and self.workspace.client is not None
         if connected:
             payload = build_board(self.workspace.docs, at, weather, quota, "ok")
+            payload["timeSynced"] = True
             self.state.set("lastBoard", payload)
             return payload
         cached = self.state.get("lastBoard")
         if isinstance(cached, dict):
             stale = dict(cached)
             stale["now"] = iso_dt(at)
+            stale["timeSynced"] = True
             stale["database"] = "未连接"
             if isinstance(stale.get("day"), dict):
                 day = dict(stale["day"])
@@ -81,10 +91,38 @@ class CalendarService:
                 day["quota"] = build_board([], at, weather, quota, "未连接")["day"]["quota"]
                 stale["day"] = day
             return stale
-        return build_board([], at, weather, quota, "未连接")
+        payload = build_board([], at, weather, quota, "未连接")
+        payload["timeSynced"] = True
+        return payload
+
+    def _unsynced_board(self) -> dict:
+        self.refresh()
+        weather = self._weather_text()
+        quota = self.state.get("quota") or {}
+        cached = self.state.get("lastBoard")
+        if isinstance(cached, dict) and isinstance(cached.get("day"), dict) and cached["day"].get("date"):
+            stale = dict(cached)
+            stale["timeSynced"] = False
+            stale["now"] = None
+            if self.workspace.last_error or self.workspace.client is None:
+                stale["database"] = "未连接"
+            day = dict(cached["day"])
+            day["weather"] = weather
+            stale["day"] = day
+            return stale
+        database = "未连接" if self.workspace.last_error or self.workspace.client is None else "ok"
+        return {
+            "now": None,
+            "timeSynced": False,
+            "timezone": "Asia/Shanghai",
+            "database": database,
+            "day": {"date": None, "weather": weather, "quota": quota_view(quota)},
+            "week": None,
+            "month": None,
+        }
 
     def mark_done(self, task_id: str, at: datetime | None = None) -> dict:
-        at = at or now()
+        at = self._moment(at)
         if not task_id or "/" in task_id or task_id.startswith("_"):
             raise CalendarError("任务不存在", 404)
         self.refresh()
@@ -108,7 +146,7 @@ class CalendarService:
         return {"ok": True, "id": saved.get("_id")}
 
     def ingest(self, line: str, token: str, at: datetime | None = None) -> dict:
-        at = at or now()
+        at = self._moment(at)
         expected = ingest_token(self.config_directory)
         if not expected:
             raise CalendarError("未配置重要日期令牌", 503)
@@ -134,13 +172,14 @@ class CalendarService:
         return result
 
     def tick(self, at: datetime | None = None) -> None:
+        if at is None and not is_synced():
+            return
         at = at or now()
         self._refresh_weather(at)
         self._refresh_quota(at)
         self.refresh()
         self._morning(at)
         self._reminders(at)
-        self._credit(at)
 
     def start_scheduler(self) -> None:
         thread = threading.Thread(target=self._loop, name="calendar-scheduler", daemon=True)
@@ -152,6 +191,7 @@ class CalendarService:
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
+                sync_if_due()
                 self.tick()
             except Exception:
                 pass
@@ -235,26 +275,6 @@ class CalendarService:
             body = f"{local.strftime('%H:%M')} {task.get('title') or '日程'}"
             if self._notify("即将开始", body):
                 self.state.remember(key, at)
-
-    def _credit(self, at: datetime) -> None:
-        settings = pushover_settings(self.config_directory)
-        threshold = credit_threshold(self.config_directory)
-        if not settings["enabled"] or threshold is None:
-            return
-        quota = self.state.get("quota") or {}
-        credit = quota.get("credit")
-        if not isinstance(credit, (int, float)):
-            return
-        previous = self.state.get("lastCredit")
-        if isinstance(previous, (int, float)) and previous >= threshold > credit:
-            reset = quota.get("reset") or monday_of(at.date()).isoformat()
-            key = f"credit:{threshold}:{reset}"
-            if not self.state.seen(key):
-                if not self._notify("额度", f"预付余额已到 {credit}，低于 {threshold}"):
-                    return
-                self.state.remember(key, at)
-        if previous != credit:
-            self.state.set("lastCredit", credit)
 
     def _notify(self, title: str, message: str) -> bool:
         settings = pushover_settings(self.config_directory)

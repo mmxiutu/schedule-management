@@ -33,12 +33,21 @@ def pushover_settings(directory: Path | None = None) -> dict:
     return {"user": user, "token": token, "morningHour": hour, "enabled": bool(user and token)}
 
 
-def credit_threshold(directory: Path | None = None) -> float | None:
+def proxy_url(scheme: str, host: str, port: int) -> str | None:
+    kind = (scheme or "").strip().lower()
+    address = (host or "").strip()
+    if kind not in {"http", "socks5"} or not address or port <= 0:
+        return None
+    return f"{kind}://{address}:{port}"
+
+
+def grok_settings(directory: Path | None = None) -> dict:
     data = read_json((directory or config_dir()) / "grok.json")
-    raw = data.get("creditThreshold")
-    if raw is None or raw == "":
-        return None
     try:
-        return float(raw)
+        port = int(data.get("proxyPort") or 0)
     except (TypeError, ValueError):
-        return None
+        port = 0
+    return {
+        "cookie": str(data.get("cookie") or "").strip(),
+        "proxy": proxy_url(str(data.get("proxyScheme") or ""), str(data.get("proxyHost") or ""), port),
+    }

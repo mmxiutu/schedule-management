@@ -74,12 +74,54 @@ main { flex: 1; min-height: 0; }
 }
 
 .clock {
+  display: flex;
+  align-items: flex-start;
   margin: 0;
-  font-size: clamp(4.5rem, 16vw, 11rem);
+  font-size: clamp(3.2rem, 10vw, 8rem);
   font-weight: 560;
-  letter-spacing: -0.04em;
   line-height: 0.9;
   font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 0 12px rgba(244, 239, 230, 0.55),
+    0 0 28px rgba(244, 239, 230, 0.28);
+}
+
+.clock.wait {
+  display: block;
+  font-size: clamp(2rem, 6vw, 4rem);
+  letter-spacing: 0.04em;
+}
+
+.digit {
+  height: 1.4em;
+  overflow: hidden;
+}
+
+.window,
+.face {
+  display: block;
+  box-sizing: border-box;
+  height: 1.4em;
+  line-height: 1em;
+  padding-top: 0.2em;
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+}
+
+.colon {
+  align-self: center;
+  padding: 0 0.02em;
+  font-size: 0.58em;
+  line-height: 1;
+  transform: translateY(0.55em);
+  animation: colon-dim 1s steps(2, end) infinite;
+}
+
+@keyframes colon-dim {
+  50% { opacity: 0.35; }
 }
 
 .solar {

@@ -6,6 +6,7 @@ import sys
 from schedule_assistant.app_paths import data_dir
 from schedule_assistant.calendar.server import CalendarServer
 from schedule_assistant.calendar.service import CalendarService
+from schedule_assistant.domain.clock import sync
 
 
 def _pid_alive(pid: int) -> bool:
@@ -40,6 +41,7 @@ def main() -> None:
         raise SystemExit(1)
     host = os.environ.get("CALENDAR_HOST", "0.0.0.0")
     port = int(os.environ.get("CALENDAR_PORT", "8787"))
+    sync()
     service = CalendarService()
     service.start_scheduler()
     server = CalendarServer((host, port), service)
