@@ -41,7 +41,7 @@ def _build_jwt(cfg: dict) -> str:
     return jwt.encode(payload, private_key, algorithm="EdDSA", headers=headers)
 
 
-def fetch_shanghai_weather(timeout: float = 8.0) -> str:
+def fetch_weather_report(timeout: float = 8.0) -> dict:
     cfg = _load_qweather()
     host = (cfg.get("host") or "").strip().rstrip("/")
     if not host:
@@ -65,4 +65,17 @@ def fetch_shanghai_weather(timeout: float = 8.0) -> str:
     temp = (data.get("temperature") or {}).get("value")
     if temp is None:
         raise ValueError("missing temperature")
-    return f"上海  {condition}  {float(temp):.0f}°C"
+    humidity = (data.get("humidity") or {}).get("value")
+    text = f"上海  {condition}  {float(temp):.0f}°C"
+    if humidity is not None:
+        text += f"  湿度 {float(humidity):.0f}%"
+    return {
+        "text": text,
+        "condition": condition,
+        "temp": float(temp),
+        "humidity": None if humidity is None else float(humidity),
+    }
+
+
+def fetch_shanghai_weather(timeout: float = 8.0) -> str:
+    return fetch_weather_report(timeout)["text"]

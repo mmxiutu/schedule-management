@@ -5,6 +5,7 @@ TYPE_RECURRING = "recurring_task"
 TYPE_NOTE = "note"
 TYPE_PROJECT = "project"
 TYPE_SETTINGS = "settings"
+TYPE_IMPORTANT = "important_date"
 
 STATUS_NOT_STARTED = "not_started"
 STATUS_IN_PROGRESS = "in_progress"

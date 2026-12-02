@@ -1,0 +1,9 @@
+[Unit]
+Description=每天凌晨重启台历浏览器
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

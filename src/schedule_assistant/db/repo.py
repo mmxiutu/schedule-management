@@ -6,6 +6,7 @@ from datetime import datetime
 from schedule_assistant.db.client import ScheduleCouchClient
 from schedule_assistant.db.models import (
     SETTINGS_ID,
+    TYPE_IMPORTANT,
     TYPE_NOTE,
     TYPE_PROJECT,
     TYPE_RECURRING,
@@ -102,6 +103,17 @@ def save_recurring(client: ScheduleCouchClient, doc: dict) -> dict:
     if "enabled" not in doc:
         doc["enabled"] = True
     return client.save(doc)
+
+
+def save_important(client: ScheduleCouchClient, doc: dict) -> dict:
+    doc["type"] = TYPE_IMPORTANT
+    if not doc.get("_id"):
+        doc["_id"] = new_id("important")
+    return client.save(doc)
+
+
+def delete_important(client: ScheduleCouchClient, doc: dict) -> None:
+    client.delete(doc)
 
 
 def mark_notified(client: ScheduleCouchClient, task: dict, when: datetime) -> dict:

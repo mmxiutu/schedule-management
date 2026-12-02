@@ -66,6 +66,52 @@ chmod +x build_linux.sh
 
 无系统托盘时，到期提醒会尝试弹出通知；失败则显示主窗口。
 
+## 台历
+
+台历是另一条命令，桌面窗口 `schedule-assistant` 保持不变。页面有日历、周历、月历。日历是平时停留的画面：时钟、公历、农历、节假日、室外天气、Grok 额度、当天的日程和待办。有钟点的未完成任务算日程，没有钟点但落在当天的算待办。点一条即可标成完成。几分钟没有操作会回到日历。
+
+```bash
+schedule-calendar
+```
+
+浏览器打开 `http://127.0.0.1:8787`。没有 CouchDB、和风或 Pushover 时也能打开：缺的位置显示「未知」或「天气暂不可用」。
+
+配置仍在原来的目录（Windows：`%APPDATA%\ScheduleAssistant\`，Linux / 树莓派：`~/.config/schedule-assistant/`）。把示例抄过去再填真实值：
+
+- `ingest.example.json` → `ingest.json`：重要日期的令牌
+- `pushover.example.json` → `pushover.json`：用户、应用令牌、早晨摘要的小时
+- `grok.example.json` → `grok.json`：预付余额低于这个数时推一条。额度读数还没有稳定的官方接口，画面上三项先显示「未知」
+
+重要日期发到 `POST /ingest/dates`，请求头 `Authorization: Bearer <令牌>`，正文一行：
+
+```text
+2026-12-25 圣诞
+12-25 每年 妈妈生日
+取消 2026-12-25 圣诞
+```
+
+同一天、同一个标题再发一次就是修改。写下之后，如果配置了 Pushover，会回一条「已记下」。Pushover 还会在每天设定的小时发早晨摘要，并在有钟点的日程开始前约 15 分钟提醒一次。没配 Pushover 时这些都安静跳过。
+
+天气、额度和推送去重写在本机数据目录（Linux：`~/.local/share/schedule-assistant/`），不进仓库。
+
+### 树莓派上长期开着
+
+服务用系统级 systemd，全屏浏览器用登录后的用户级 systemd。先把 `deploy/schedule-calendar.service` 里的 `YOUR_USER` 和仓库路径改成你的，再：
+
+```bash
+sudo cp deploy/schedule-calendar.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now schedule-calendar.service
+mkdir -p ~/.config/systemd/user
+cp deploy/calendar-kiosk.service deploy/calendar-kiosk-restart.service deploy/calendar-kiosk-restart.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now calendar-kiosk.service calendar-kiosk-restart.timer
+```
+
+若 `chromium` 不在 `/usr/bin/chromium`，改用户服务里的那一行。屏幕还是空白的话，看一下 `WAYLAND_DISPLAY` 是不是 `wayland-0`。
+
+长期亮屏用的是这条全屏命令，而不是双击浏览器再输入网址。双击会带上地址栏、上次的标签，以及断电后的「要恢复页面吗」。这条命令固定打开台历，没有地址栏，凌晨 4 点只重启浏览器，台历进程一直留着。
+
 ## 测试
 
 ```bash
